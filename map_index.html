@@ -2,465 +2,597 @@
 <html lang="th">
 <head>
     <meta charset="UTF-8">
-    <title>Region 7 Biomass & Sugar Portal - เขต 7</title>
+    <title>Region 7 Health Risk Map</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Leaflet CSS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Font Awesome (Icons) -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" />
+    <!-- Google Fonts (Sarabun) -->
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;800&display=swap" rel="stylesheet">
     <style>
-        body, html { margin: 0; padding: 0; height: 100%; font-family: 'Sarabun', sans-serif; background: #ffffff; }
-        #map { height: 100vh; width: 100%; background: #fff; } /* Map background white */
+        body, html { margin: 0; padding: 0; height: 100%; font-family: 'Sarabun', sans-serif; background: #ffffff; overflow: hidden; }
+        #map { height: 100vh; width: 100%; background: #fff; }
+        .leaflet-container:focus, .leaflet-interactive:focus, a.leaflet-active { outline: none !important; }
+        path.leaflet-interactive:focus { outline: none !important; }
         
-        /* Custom Icon Styling */
-        .custom-icon {
-            display: flex; justify-content: center; align-items: center;
-            border-radius: 50%; border: 2px solid white; box-shadow: 0 0 8px rgba(0,0,0,0.4);
-            background: white;
-            transition: transform 0.2s;
+        /* สไตล์สำหรับไอคอนสถานประกอบการบนแผนที่ */
+        .custom-icon { 
+            display: flex; justify-content: center; align-items: center; 
+            border-radius: 50%; border: 2px solid white; box-shadow: 0 3px 6px rgba(0,0,0,0.3); 
+            background: white; transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
         }
-        .custom-icon:hover { transform: scale(1.2); z-index: 1000 !important; }
-        .icon-power { color: #2196f3; font-size: 18px; }
-        .icon-sugar { color: #ff9800; font-size: 18px; }
-
-        /* Province Label Styling */
-        .province-label-container {
-            display: flex !important;
-            justify-content: center;
-            align-items: center;
-            pointer-events: none;
-        }
+        .custom-icon:hover { transform: scale(1.3); z-index: 1000 !important; }
         
-        .province-label-badge {
-            font-family: 'Sarabun', sans-serif;
-            font-size: 16px;
-            font-weight: 400;
-            color: #333333;
-            background: none;
-            border: none;
-            padding: 0;
-            white-space: nowrap;
-            letter-spacing: 0.5px;
-            text-shadow: 
-                2px 0 #fff, -2px 0 #fff, 
-                0 2px #fff, 0 -2px #fff,
-                1px 1px #fff, -1px -1px #fff, 
-                1px -1px #fff, -1px 1px #fff;
-            opacity: 1; 
-        }
+        /* สีของไอคอนแต่ละประเภท */
+        .icon-power { color: #1565c0; font-size: 16px; }      /* ไฟฟ้าชีวมวล - น้ำเงิน */
+        .icon-sugar { color: #f57c00; font-size: 16px; }      /* น้ำตาล - ส้ม */
+        .icon-lead { color: #9c27b0; font-size: 16px; }       /* ตะกั่ว - ม่วง */
+        .icon-silicosis { color: #795548; font-size: 16px; }  /* ซิลิโคสิสเพียวๆ - น้ำตาล */
+        .icon-sili-asbes { color: #d84315; font-size: 16px; } /* ผสม ซิลิโคสิส & แอสเบสตอส - ส้มแดง */
 
-        /* Control Panel - Ultra Compact Version */
-        .control-panel {
-            position: absolute; top: 10px; left: 10px; z-index: 1000;
-            background: rgba(255, 255, 255, 0.95); /* โปร่งแสงเล็กน้อย */
-            padding: 10px; 
-            border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1); 
-            width: 200px; /* ลดความกว้างลงอีก */
-            border: 1px solid #ddd;
-            max-height: 85vh; overflow-y: auto;
-        }
+        /* ไอคอนจุดเสี่ยง (โรงเรียน, รพ.) */
+        .risk-marker { display: flex; justify-content: center; align-items: center; border-radius: 50%; border: 1px solid #fff; color: white; box-shadow: 0 1px 3px rgba(0,0,0,0.3); font-size: 10px; }
+        .risk-school { background: #3f51b5; } 
+        .risk-hospital { background: #00897b; }
         
-        /* ซ่อน Panel เมื่อจอเล็กมาก (Optional: สามารถเพิ่มปุ่ม toggle ได้ถ้าต้องการ) */
-        @media (max-width: 400px) {
-            .control-panel { width: 180px; left: 5px; top: 5px; font-size: 11px; }
-        }
-
-        .filter-section {
-            margin-top: 8px; 
-            border-top: 1px solid #eee; 
-            padding-top: 6px;
-        }
-
-        .filter-header {
-            font-size: 11px; /* ลดขนาด header */
-            font-weight: bold; 
-            color: #666; 
-            margin-bottom: 2px;
-            display: block;
-        }
-
-        .filter-item { 
-            display: flex; align-items: center; gap: 6px; 
-            font-size: 12px; /* ลดขนาดตัวอักษร */
-            margin-top: 4px; cursor: pointer; color: #333; 
-        }
+        /* ป้ายชื่อจังหวัด */
+        .province-label-badge { font-family: 'Sarabun'; font-size: 16px; color: #333; font-weight: 700; text-shadow: 2px 0 #fff, -2px 0 #fff, 0 2px #fff, 0 -2px #fff; pointer-events: none; opacity: 1.0; letter-spacing: 1px; }
         
-        select, button { 
-            width: 100%; 
-            padding: 5px; /* ลด padding */
-            margin-top: 5px; 
-            border: 1px solid #ccc; 
-            border-radius: 4px; 
-            font-family: 'Sarabun'; 
-            font-size: 12px;
-        }
-        button { background: #d32f2f; color: white; border: none; cursor: pointer; font-weight: bold; transition: background 0.2s; }
-        button:hover { background: #b71c1c; }
-
-        .legend-box {
-            background: rgba(255, 255, 255, 0.9); padding: 8px; border-radius: 6px;
-            box-shadow: 0 1px 5px rgba(0,0,0,0.1); line-height: 1.5; font-size: 11px;
-            border-top: 3px solid #d32f2f;
-            margin-bottom: 20px; margin-right: 10px;
-        }
-        .color-block { width: 10px; height: 10px; display: inline-block; vertical-align: middle; margin-right: 4px; border: 1px solid #999; }
+        /* แผงควบคุมด้านซ้าย */
+        .control-panel { position: absolute; top: 10px; left: 10px; z-index: 1000; background: rgba(255, 255, 255, 0.95); padding: 12px; border-radius: 10px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); width: 240px; border: 1px solid #eee; backdrop-filter: blur(5px); max-height: 95vh; overflow-y: auto;}
+        .panel-header { margin: 0 0 8px 0; color: #d32f2f; font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+        .filter-section { margin-top: 10px; border-top: 1px solid #eee; padding-top: 8px; }
+        .filter-title { font-size: 11px; font-weight: 700; color: #666; display: block; margin-bottom: 4px; }
+        .filter-row { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 5px; cursor: pointer; color: #444; }
+        select { width: 100%; padding: 6px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 6px; font-family: 'Sarabun'; font-size: 12px; }
+        .btn-search { width: 100%; padding: 8px; background: #d32f2f; color: white; border: none; border-radius: 6px; font-weight: 600; font-size: 12px; cursor: pointer; transition: background 0.2s; }
+        .btn-search:hover { background: #b71c1c; }
+        .btn-google-maps { display: inline-block; margin-top: 8px; padding: 6px 12px; background: #4285F4; color: white; text-decoration: none; border-radius: 20px; font-size: 11px; font-weight: bold; }
         
-        #status-msg {
-            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
-            background: rgba(33, 150, 243, 0.9); color: white; padding: 6px 16px; border-radius: 20px;
-            z-index: 2000; font-size: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);
-            display: flex; align-items: center; gap: 8px;
+        .color-block-mini { width: 10px; height: 10px; display: inline-block; border: 1px solid #ccc; }
+        
+        /* แดชบอร์ดแบบ Bubble ลอยอยู่ด้านบน */
+        .dashboard-bubbles { 
+            position: absolute; top: 15px; left: 50%; transform: translateX(-50%); 
+            z-index: 1000; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; 
+            width: 100%; max-width: 950px; pointer-events: none;
         }
-        .loading-spinner {
-            border: 2px solid rgba(255,255,255,0.3); border-radius: 50%; border-top: 2px solid white;
-            width: 12px; height: 12px; animation: spin 1s linear infinite;
+        .dash-bubble { 
+            background: rgba(255, 255, 255, 0.95); padding: 6px 14px; border-radius: 30px; 
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15); font-size: 12px; font-weight: 600; 
+            color: #444; display: flex; align-items: center; gap: 6px; border: 1.5px solid #ddd;
+            pointer-events: auto; backdrop-filter: blur(4px); transition: transform 0.2s, box-shadow 0.2s;
         }
+        .dash-bubble:hover { transform: translateY(-3px); box-shadow: 0 6px 15px rgba(0,0,0,0.2); }
+        .dash-bubble i { font-size: 14px; }
+        .dash-bubble .val { font-size: 15px; font-weight: 800; margin-left: 2px; }
+        
+        .bubble-total { border-color: #424242; color: #424242; }
+        .bubble-power { border-color: #1565c0; color: #1565c0; }
+        .bubble-sugar { border-color: #f57c00; color: #f57c00; }
+        .bubble-lead { border-color: #9c27b0; color: #9c27b0; }
+        .bubble-sili { border-color: #795548; color: #795548; }
+        .bubble-sili-asbes { border-color: #d84315; color: #d84315; }
+
+        #loading { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.9); z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; transition: opacity 0.5s; }
+        .spinner { width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid #d32f2f; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 10px; }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .notification { position: fixed; top: 20px; right: 20px; background: #4caf50; color: white; padding: 15px 20px; border-radius: 8px; display: none; z-index: 9999; box-shadow: 0 4px 15px rgba(0,0,0,0.2); font-family: 'Sarabun', sans-serif; font-size: 14px; align-items: center; gap: 10px; transition: opacity 0.3s; opacity: 0; }
+
+        @media (max-width: 1100px) {
+            .dashboard-bubbles { top: auto; bottom: 20px; padding: 0 10px; }
+            .dash-bubble { padding: 4px 10px; font-size: 11px; }
+            .dash-bubble .val { font-size: 13px; }
+        }
+        
+        .control-panel::-webkit-scrollbar { width: 4px; }
+        .control-panel::-webkit-scrollbar-track { background: #f1f1f1; }
+        .control-panel::-webkit-scrollbar-thumb { background: #ccc; border-radius: 4px; }
     </style>
 </head>
 <body>
 
-<div id="status-msg">
-    <div class="loading-spinner"></div>
-    <span>กำลังดาวน์โหลดข้อมูลขอบเขตอำเภอ...</span>
+<div id="loading"><div class="spinner"></div><div style="font-size:14px; color:#555;">กำลังโหลดข้อมูล...</div></div>
+<div id="notification" class="notification"><i class="fa-solid fa-circle-check" id="notif-icon"></i> <span id="notif-msg"></span></div>
+
+<!-- แดชบอร์ดแบบ Bubble ลอยอยู่ด้านบนสุด -->
+<div class="dashboard-bubbles" id="topDashboard">
+    <div class="dash-bubble bubble-total"><i class="fa-solid fa-chart-pie"></i> รวม <span class="val" id="countAll">0</span></div>
+    <div class="dash-bubble bubble-power"><i class="fa-solid fa-bolt"></i> ชีวมวล <span class="val" id="countPower">0</span></div>
+    <div class="dash-bubble bubble-sugar"><i class="fa-solid fa-industry"></i> น้ำตาล <span class="val" id="countSugar">0</span></div>
+    <div class="dash-bubble bubble-lead"><i class="fa-solid fa-vial"></i> ตะกั่ว <span class="val" id="countLead">0</span></div>
+    <div class="dash-bubble bubble-sili"><i class="fa-solid fa-lungs"></i> ซิลิโคสิส <span class="val" id="countSilicosis">0</span></div>
+    <div class="dash-bubble bubble-sili-asbes"><i class="fa-solid fa-smog"></i> ซิลิโคสิส&ใยหิน <span class="val" id="countSiliAsbes">0</span></div>
 </div>
 
+<!-- แผงควบคุมด้านซ้าย -->
 <div class="control-panel">
-    <h3 style="margin:0 0 5px 0; color:#d32f2f; font-size:14px;">Region 7 Biomass & Sugar</h3>
-    <select id="factorySelector">
-        <option value="">-- ค้นหาโรงงาน --</option>
-    </select>
-    <button onclick="zoomToFactory()">ค้นหาตำแหน่ง</button>
+    <div class="panel-header"><i class="fa-solid fa-map-location-dot"></i> Region 7 Portal</div>
+    <select id="factorySelector"><option value="">-- ค้นหาสถานประกอบการ --</option></select>
+    <button class="btn-search" onclick="zoomToFactory()"><i class="fa-solid fa-magnifying-glass"></i> ค้นหาพิกัดพื้นที่</button>
 
-    <!-- Filter: Types -->
-    <div class="filter-section">
-        <span class="filter-header">ประเภทโรงงาน:</span>
-        <label class="filter-item">
-            <input type="checkbox" checked onchange="updateMapFilters('type', 'ไฟฟ้า', this.checked)"> 
-            <i class="fa-solid fa-bolt icon-power" style="font-size:13px;"></i> โรงไฟฟ้า
-        </label>
-        <label class="filter-item">
-            <input type="checkbox" checked onchange="updateMapFilters('type', 'น้ำตาล', this.checked)"> 
-            <i class="fa-solid fa-industry icon-sugar" style="font-size:13px;"></i> โรงน้ำตาล
-        </label>
+    <div class="filter-section" style="background: #e3f2fd; margin: 10px -5px 0 -5px; padding: 8px; border-radius: 6px;">
+        <span class="filter-title" style="color:#1565c0;"><i class="fa-solid fa-layer-group"></i> บริบทพื้นที่</span>
+        <label class="filter-row"><input type="checkbox" id="chkRiskAll" onchange="toggleAllRiskPlaces(this.checked)"> แสดงจุดเสี่ยงทั้งหมด (รร./รพ.)</label>
     </div>
 
-    <!-- Filter: Provinces -->
+    <div class="filter-section" style="background: #fff3e0; margin: 10px -5px 0 -5px; padding: 8px; border-radius: 6px;">
+        <span class="filter-title" style="color:#e65100;"><i class="fa-solid fa-wind"></i> กระแสลม (Wind Impact)</span>
+        <label class="filter-row"><input type="checkbox" id="chkWind" onchange="toggleWind()" checked> แสดงทิศทางจากลม</label>
+        <div style="font-size:9px; color:#666; margin-left: 20px; line-height: 1.2;">(ใช้ข้อมูล Real-time จาก Open-Meteo)</div>
+    </div>
+
     <div class="filter-section">
-        <span class="filter-header">กรองจังหวัด:</span>
-        <label class="filter-item">
-            <input type="checkbox" checked onchange="updateMapFilters('province', 'ขอนแก่น', this.checked)"> 
-            <span class="color-block" style="background:#ffeb3b; border:none;"></span> ขอนแก่น
-        </label>
-        <label class="filter-item">
-            <input type="checkbox" checked onchange="updateMapFilters('province', 'ร้อยเอ็ด', this.checked)"> 
-            <span class="color-block" style="background:#f06292; border:none;"></span> ร้อยเอ็ด
-        </label>
-        <label class="filter-item">
-            <input type="checkbox" checked onchange="updateMapFilters('province', 'มหาสารคาม', this.checked)"> 
-            <span class="color-block" style="background:#4caf50; border:none;"></span> มหาสารคาม
-        </label>
-        <label class="filter-item">
-            <input type="checkbox" checked onchange="updateMapFilters('province', 'กาฬสินธุ์', this.checked)"> 
-            <span class="color-block" style="background:#2196f3; border:none;"></span> กาฬสินธุ์
-        </label>
+        <span class="filter-title">อุตสาหกรรมพลังงาน/เกษตร</span>
+        <label class="filter-row"><input type="checkbox" id="chkPower" checked onchange="updateFilters()"> <i class="fa-solid fa-bolt icon-power" style="width:18px; text-align:center;"></i> โรงไฟฟ้าชีวมวล</label>
+        <label class="filter-row"><input type="checkbox" id="chkSugar" checked onchange="updateFilters()"> <i class="fa-solid fa-industry icon-sugar" style="width:18px; text-align:center;"></i> โรงงานน้ำตาล</label>
+        
+        <span class="filter-title" style="margin-top: 10px; color:#d32f2f;"><i class="fa-solid fa-triangle-exclamation"></i> โรงงานเสี่ยง (3 กลุ่มโรค)</span>
+        <label class="filter-row"><input type="checkbox" id="chkLead" checked onchange="updateFilters()"> <i class="fa-solid fa-vial icon-lead" style="width:18px; text-align:center;"></i> ตะกั่ว (Lead)</label>
+        <label class="filter-row"><input type="checkbox" id="chkSilicosis" checked onchange="updateFilters()"> <i class="fa-solid fa-lungs icon-silicosis" style="width:18px; text-align:center;"></i> ซิลิโคสิส (Silicosis)</label>
+        <label class="filter-row"><input type="checkbox" id="chkSiliAsbes" checked onchange="updateFilters()"> <i class="fa-solid fa-smog icon-sili-asbes" style="width:18px; text-align:center;"></i> ซิลิโคสิส & แร่ใยหิน</label>
+    </div>
+
+    <div class="filter-section" style="background: #f3e5f5; margin: 10px -5px 0 -5px; padding: 8px; border-radius: 6px;">
+        <span class="filter-title" style="color:#8e24aa;"><i class="fa-solid fa-file-csv"></i> นำเข้าไฟล์ CSV</span>
+        <input type="file" id="csvInput" accept=".csv" style="width: 100%; font-size: 11px; margin-top: 5px;" onchange="handleCSVUpload(event)">
+        <div style="font-size:9px; color:#d32f2f; margin-top: 4px; line-height: 1.2; font-weight: bold;">* อัปโหลดไฟล์ "สปก.เสี่ยง.csv" เพื่อพล็อตจุดลงแผนที่อัตโนมัติ</div>
+    </div>
+
+    <div class="filter-section">
+        <span class="filter-title">จังหวัดในพื้นที่เขต 7</span>
+        <label class="filter-row"><input type="checkbox" checked value="ขอนแก่น" class="prov-chk" onchange="updateFilters()"> <span class="color-block-mini" style="background:#ffeb3b"></span> ขอนแก่น</label>
+        <label class="filter-row"><input type="checkbox" checked value="ร้อยเอ็ด" class="prov-chk" onchange="updateFilters()"> <span class="color-block-mini" style="background:#f06292"></span> ร้อยเอ็ด</label>
+        <label class="filter-row"><input type="checkbox" checked value="มหาสารคาม" class="prov-chk" onchange="updateFilters()"> <span class="color-block-mini" style="background:#4caf50"></span> มหาสารคาม</label>
+        <label class="filter-row"><input type="checkbox" checked value="กาฬสินธุ์" class="prov-chk" onchange="updateFilters()"> <span class="color-block-mini" style="background:#2196f3"></span> กาฬสินธุ์</label>
     </div>
 </div>
 
 <div id="map"></div>
 
+<!-- Scripts -->
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-    // 1. Data & State Management
-    const factories = [
-        {"name":"บริษัท ขอนแก่นกรีนพาวเวอร์ จำกัด","lat":15.85829775,"lon":102.6222808,"type":"ไฟฟ้า","province":"ขอนแก่น","district":"พล"},
-        {"name":"บริษัท พลพาวเวอร์ ซัพพลาย จำกัด","lat":15.84186011,"lon":102.6132026,"type":"ไฟฟ้า","province":"ขอนแก่น","district":"พล"},
-        {"name":"บริษัท ฟินิคซ พัลพ แอนด์ เพเพอร์ จำกัด (มหาชน)","lat":16.69980177,"lon":102.7492542,"type":"ไฟฟ้า","province":"ขอนแก่น","district":"น้ำพอง"},
-        {"name":"บริษัท มิตรผล ไบโอ-เพาเวอร์ (ภูเวียง) จำกัด","lat":16.49625645,"lon":102.4262672,"type":"ไฟฟ้า","province":"ขอนแก่น","district":"หนองเรือ"},
-        {"name":"บริษัท แอ๊ดวานซ์ เอเชีย เพาเวอร์ แพลนท์ จำกัด","lat":16.67826122,"lon":102.8180753,"type":"ไฟฟ้า","province":"ขอนแก่น","district":"น้ำพอง"},
-        {"name":"โรงไฟฟ้าพลังความร้อนร่วมน้ำพอง","lat":16.68351353,"lon":102.7359319,"type":"ไฟฟ้า","province":"ขอนแก่น","district":"น้ำพอง"},
-        {"name":"บริษัท มิตรผล ไบโอ-เพาเวอร์ (กาฬสินธุ์) จำกัด","lat":16.46879524,"lon":104.0407677,"type":"ไฟฟ้า","province":"กาฬสินธุ์","district":"กุฉินารายณ์"},
-        {"name":"บริษัท อีสานไบโอเพาเวอร์ จำกัด","lat":16.92852853,"lon":103.5426252,"type":"ไฟฟ้า","province":"กาฬสินธุ์","district":"สามชัย"},
-        {"name":"บริษัท แอ๊ดวานซ์ คลีน เพาเวอร์ จำกัด","lat":16.27656044,"lon":104.0123548,"type":"ไฟฟ้า","province":"ร้อยเอ็ด","district":"โพนทอง"},
-        {"name":"บริษัท น้ำตาลมิตรกาฬสินธุ์ จำกัด","lat":16.46625081,"lon":104.0381856,"type":"น้ำตาล","province":"กาฬสินธุ์","district":"กุฉินารายณ์"},
-        {"name":"บริษัท อุตสาหกรรมน้ำตาลอีสาน จำกัด","lat":16.93109216,"lon":103.5454832,"type":"น้ำตาล","province":"กาฬสินธุ์","district":"สามชัย"},
-        {"name":"บริษัท น้ำตาลขอนแก่น จำกัด (มหาชน)","lat":16.73164716,"lon":102.839994,"type":"น้ำตาล","province":"ขอนแก่น","district":"น้ำพอง"},
-        {"name":"บริษัท รวมเกษตรกรอุตสาหกรรม จำกัด (มิตรผล หนองเรือ)","lat":16.49572174,"lon":102.54111,"type":"น้ำตาล","province":"ขอนแก่น","district":"หนองเรือ"},
-        {"name":"โรงงานน้ำตาลวังขนาย (โกสุมพิสัย)","lat":16.19509515,"lon":103.1173623,"type":"น้ำตาล","province":"มหาสารคาม","district":"โกสุมพิสัย"},
-        {"name":"บริษัท เอ็นเนอร์จี พลัส จำกัด (สาขา1)","lat":16.390207048400004,"lon":104.00685996632397,"type":"ไฟฟ้า","province":"ร้อยเอ็ด","district":"โพนทอง"}
+    // ชุดข้อมูลจำลองตั้งต้น
+    let factories = [
+        {"name":"บริษัท น้ำตาลขอนแก่น จำกัด (มหาชน)", "lat":16.73164716, "lon":102.83999401, "type":"น้ำตาล", "province":"ขอนแก่น", "district":"น้ำพอง"},
+        {"name":"บริษัท รวมเกษตรกรอุตสาหกรรม จำกัด", "lat":16.49572173, "lon":102.54111004, "type":"น้ำตาล", "province":"ขอนแก่น", "district":"หนองเรือ"},
+        {"name":"โรงงานน้ำตาลวังขนาย", "lat":16.19509514, "lon":103.11736228, "type":"น้ำตาล", "province":"มหาสารคาม", "district":"โกสุมพิสัย"},
+        {"name":"บริษัท น้ำตาลมิตรกาฬสินธุ์ จำกัด", "lat":16.46625080, "lon":104.03818563, "type":"น้ำตาล", "province":"กาฬสินธุ์", "district":"กุฉินารายณ์"},
+        {"name":"บริษัท มิตรผล ไบโอ-เพาเวอร์ (ภูเวียง) จำกัด", "lat":16.49625645, "lon":102.42626720, "type":"ไฟฟ้า", "province":"ขอนแก่น", "district":"หนองเรือ"},
+        {"name":"บริษัท แอ๊ดวานซ์ คลีน เพาเวอร์ จำกัด", "lat":16.27656044, "lon":104.01235481, "type":"ไฟฟ้า", "province":"ร้อยเอ็ด", "district":"โพนทอง"},
+        
+        // ข้อมูล สปก.เสี่ยงโรค แบบจำลองเบื้องต้น
+        {"name":"ห้างหุ้นส่วนจำกัด ผลิตภัณฑ์ศิลาศรีบุรี", "lat":16.6760764, "lon":101.9885074, "type":"เสี่ยงโรค", "province":"ขอนแก่น", "district":"ชุมแพ", "diseaseGroup":"Silicosis", "businessType":"การโม่ บด หรือย่อยหิน", "workers":77},
+        {"name":"ห้างหุ้นส่วนจำกัด ภักดีแผ่นดินขอนแก่น", "lat":16.6708769, "lon":101.8311352, "type":"เสี่ยงโรค", "province":"ขอนแก่น", "district":"ภูผาม่าน", "diseaseGroup":"Silicosis", "businessType":"การโม่ บด หรือย่อยหิน", "workers":70},
+        {"name":"โรงโม่หิน ภักดีแผ่นดิน", "lat":16.6745769, "lon":101.8307919, "type":"เสี่ยงโรค", "province":"ขอนแก่น", "district":"ภูผาม่าน", "diseaseGroup":"Silicosis & Asbestos", "businessType":"การโม่ บด หรือย่อยหิน (มีแร่ใยหิน)", "workers":60},
+        {"name":"ฝึกวิชาชีพช่างไม้เฟอร์นิเจอร์ เรือนจำจังหวัดพล", "lat":16.42949955, "lon":102.8450238, "type":"เสี่ยงโรค", "province":"ขอนแก่น", "district":"พล", "diseaseGroup":"Lead Poisoning", "businessType":"ทำเครื่องเรือน", "workers":55},
+        {"name":"บริษัท อาทิซัน ดีเวลลอปเม้นท์ จำกัด", "lat":16.7029731, "lon":102.9082944, "type":"เสี่ยงโรค", "province":"ขอนแก่น", "district":"น้ำพอง", "diseaseGroup":"Lead Poisoning", "businessType":"ผลิตเครื่องรับวิทยุฯ", "workers":111},
+        {"name":"บริษัท ลัดดาอิเล็คทรอนิกส์ จำกัด", "lat":16.276369, "lon":102.735298, "type":"เสี่ยงโรค", "province":"ขอนแก่น", "district":"พระยืน", "diseaseGroup":"Lead Poisoning", "businessType":"ผลิตเครื่องรับวิทยุฯ", "workers":154},
+        {"name":"บริษัท ที ไอ ที อีเล็คทรอนิคส์ จำกัด", "lat":16.44711457, "lon":102.7810231, "type":"เสี่ยงโรค", "province":"ขอนแก่น", "district":"เมืองขอนแก่น", "diseaseGroup":"Lead Poisoning", "businessType":"ผลิตเครื่องรับวิทยุฯ", "workers":112},
+        {"name":"บริษัท พี.เค.พี อินดัสตี้ จำกัด", "lat":16.10740449, "lon":103.6376056, "type":"เสี่ยงโรค", "province":"ร้อยเอ็ด", "district":"จังหาร", "diseaseGroup":"Lead Poisoning", "businessType":"ผลิตเครื่องรับวิทยุฯ", "workers":51}
     ];
 
-    // State
-    const state = {
-        selectedTypes: new Set(['ไฟฟ้า', 'น้ำตาล']),
-        selectedProvinces: new Set(['ขอนแก่น', 'ร้อยเอ็ด', 'มหาสารคาม', 'กาฬสินธุ์']),
-        geoDataDistricts: null,
-        geoDataProvinces: null
+    window.showNotification = function(msg, isError=false) {
+        const notif = document.getElementById('notification');
+        const icon = document.getElementById('notif-icon');
+        const msgEl = document.getElementById('notif-msg');
+        notif.style.background = isError ? '#d32f2f' : '#4caf50';
+        icon.className = isError ? 'fa-solid fa-circle-exclamation' : 'fa-solid fa-circle-check';
+        msgEl.innerHTML = msg;
+        notif.style.display = 'flex';
+        setTimeout(() => { notif.style.opacity = '1'; }, 10);
+        setTimeout(() => { notif.style.opacity = '0'; setTimeout(() => { notif.style.display = 'none'; }, 300); }, 5000);
     };
 
-    // 2. Map Setup
+    // ฟังก์ชันจัดการอัปโหลด CSV 
+    window.handleCSVUpload = function(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) { 
+            const text = e.target.result;
+            if (text.includes('')) {
+                showNotification('เกิดข้อผิดพลาดในการอ่านภาษาไทย โปรด Save ไฟล์ CSV เป็น UTF-8', true);
+            }
+            parseAndAddCSV(text); 
+        };
+        reader.readAsText(file, 'UTF-8');
+    };
+
+    window.parseAndAddCSV = function(text) {
+        const lines = text.split('\n');
+        let addedCount = 0;
+        let headerParsed = false;
+        let colMap = {};
+        
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (!line) continue;
+            
+            const cols = line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/).map(s => s.replace(/^"|"$/g, '').trim());
+            
+            if (!headerParsed) {
+                cols.forEach((c, idx) => {
+                    const cleanName = c.replace(/[\ufeff"']/g, '').trim(); 
+                    if(cleanName === "กลุ่มโรค") colMap.diseaseGroup = idx;
+                    if(cleanName === "ประเภทหรือชนิดของโรงงาน" || cleanName === "ประเภท") colMap.businessType = idx;
+                    if(cleanName === "ชื่อโรงงาน") colMap.name = idx;
+                    if(cleanName === "อำเภอ") colMap.district = idx;
+                    if(cleanName === "จังหวัด") colMap.province = idx;
+                    if(cleanName === "คนงานรวม" || cleanName === "จำนวนคนงาน") colMap.workers = idx;
+                    if(cleanName === "lat" || cleanName === "Latitude" || cleanName.toLowerCase() === "lat") colMap.lat = idx;
+                    if(cleanName === "long" || cleanName === "lon" || cleanName.toLowerCase() === "long") colMap.lon = idx;
+                });
+                
+                if (colMap.name !== undefined) {
+                    headerParsed = true;
+                }
+                continue; 
+            }
+
+            if (headerParsed && colMap.name !== undefined && colMap.lat !== undefined && colMap.lon !== undefined) {
+                const name = cols[colMap.name];
+                const lat = parseFloat(cols[colMap.lat]);
+                const lon = parseFloat(cols[colMap.lon]);
+                
+                if (name && !isNaN(lat) && !isNaN(lon)) {
+                    const diseaseGroup = colMap.diseaseGroup !== undefined ? cols[colMap.diseaseGroup] : "ไม่ระบุ";
+                    const businessType = colMap.businessType !== undefined ? cols[colMap.businessType] : "ไม่ระบุ";
+                    const district = colMap.district !== undefined ? cols[colMap.district] : "";
+                    const province = colMap.province !== undefined ? cols[colMap.province] : "";
+                    const workers = colMap.workers !== undefined ? (parseInt(cols[colMap.workers]) || 0) : 0;
+
+                    const exists = factories.find(f => f.name === name);
+                    if (!exists) {
+                        factories.push({
+                            name: name, lat: lat, lon: lon, type: "เสี่ยงโรค",
+                            province: province, district: district, diseaseGroup: diseaseGroup,
+                            businessType: businessType, workers: workers
+                        });
+                        addedCount++;
+                    }
+                }
+            }
+        }
+        
+        if (addedCount > 0) {
+            showNotification(`นำเข้าข้อมูลสำเร็จ! พล็อตจุดเสี่ยงเพิ่มลงบนแผนที่อีก ${addedCount} แห่ง`);
+            renderFactories(); 
+        } else {
+            showNotification('อัปเดตข้อมูลแล้ว (ข้อมูลครบถ้วนแล้ว หรือไม่พบข้อมูลใหม่)', true);
+        }
+        document.getElementById('csvInput').value = ''; 
+    };
+
+    const districtPlaces = {
+        "พล": { h: ["รพ.พล", "รพ.สต.บ้านเก่าน้อย"], s: ["รร.เมืองพลพิทยาคม", "รร.เทศบาลพล"] },
+        "น้ำพอง": { h: ["รพ.น้ำพอง", "รพ.สต.ม่วงหวาน"], s: ["รร.น้ำพองศึกษา", "รร.บ้านหนองกุง"] },
+        "หนองเรือ": { h: ["รพ.หนองเรือ", "รพ.สต.ยางคำ"], s: ["รร.หนองเรือวิทยา", "รร.บ้านยางคำ"] },
+        "กุฉินารายณ์": { h: ["รพ.สมเด็จพระยุพราชกุฉินารายณ์"], s: ["รร.กุฉินารายณ์", "รร.บัวขาว"] },
+        "โพนทอง": { h: ["รพ.โพนทอง", "รพ.สต.สระนกแก้ว"], s: ["รร.โพนทองพัฒนา", "รร.อนุบาลโพนทอง"] },
+        "เมืองขอนแก่น": { h: ["รพ.ขอนแก่น", "รพ.ศรีนครินทร์"], s: ["รร.ขอนแก่นวิทยายน", "รร.แก่นนครวิทยาลัย"] },
+        "ชุมแพ": { h: ["รพ.ชุมแพ", "รพ.สต.โนนหัน"], s: ["รร.ชุมแพศึกษา", "รร.อนุบาลชุมแพ"] },
+        "ภูผาม่าน": { h: ["รพ.ภูผาม่าน", "รพ.สต.โนนคอม"], s: ["รร.ภูผาม่าน", "รร.อนุบาลภูผาม่าน"] }
+    };
+
+    let riskPlaces = [];
+    factories.filter(f => f.type !== 'เสี่ยงโรค').forEach((f, idx) => {
+        const dData = districtPlaces[f.district] || { h: ["รพ.สต.ใกล้เคียง"], s: ["รร.ชุมชนใกล้เคียง"] };
+        for(let i=0; i<3; i++) {
+            const latOffset = (Math.random() - 0.5) * 0.05;
+            const lonOffset = (Math.random() - 0.5) * 0.05;
+            riskPlaces.push({ name: dData.s[Math.floor(Math.random() * dData.s.length)], type: 'school', lat: f.lat + latOffset, lon: f.lon + lonOffset });
+            riskPlaces.push({ name: dData.h[Math.floor(Math.random() * dData.h.length)], type: 'hospital', lat: f.lat + (latOffset * 0.7), lon: f.lon + (lonOffset * 0.7) });
+        }
+    });
+
     const map = L.map('map', { zoomControl: false }).setView([16.35, 103.3], 8);
-    L.control.zoom({ position: 'topright' }).addTo(map);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-    // สร้าง Pane สำหรับ Mask เพื่อให้บังแผนที่แต่อยู่ใต้ขอบเขต
-    map.createPane('maskPane');
-    map.getPane('maskPane').style.zIndex = 350; // อยู่บน Tile (200) แต่อยู่ใต้ Overlay (400)
-    map.getPane('maskPane').style.pointerEvents = 'none'; // คลิกทะลุได้
+    map.createPane('maskPane'); map.getPane('maskPane').style.zIndex = 350; map.getPane('maskPane').style.pointerEvents = 'none';
+    map.createPane('districtPane'); map.getPane('districtPane').style.zIndex = 450; 
+    map.createPane('provinceBorderPane'); map.getPane('provinceBorderPane').style.zIndex = 460; map.getPane('provinceBorderPane').style.pointerEvents = 'none';
+    map.createPane('radiusPane'); map.getPane('radiusPane').style.zIndex = 480; 
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: 'Region 7 Biomass & Sugar Portal | OpenStreetMap'
-    }).addTo(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
 
-    // Layer Groups
-    const maskLayer = L.layerGroup().addTo(map); // สำหรับ Mask สีขาว
-    const boundaryGroup = L.layerGroup().addTo(map);
-    const markerGroup = L.layerGroup().addTo(map);
-    const markers = []; // Store marker references
+    const maskLayer = L.layerGroup().addTo(map);
+    const boundaryLayer = L.layerGroup().addTo(map);
+    const districtLayer = L.layerGroup().addTo(map);
+    const radiusLayer = L.layerGroup().addTo(map);
+    const factoryLayer = L.layerGroup().addTo(map);
+    const riskLayerAll = L.layerGroup().addTo(map);
+    const riskLayerContext = L.layerGroup().addTo(map);
+    const windLayer = L.layerGroup().addTo(map);
 
-    const provinceColors = {
-        'กาฬสินธุ์': '#2196f3',
-        'ขอนแก่น': '#ffeb3b',
-        'มหาสารคาม': '#4caf50',
-        'ร้อยเอ็ด': '#f06292'
-    };
+    const provinceColors = { 'กาฬสินธุ์': '#2196f3', 'ขอนแก่น': '#ffeb3b', 'มหาสารคาม': '#4caf50', 'ร้อยเอ็ด': '#f06292' };
 
-    // 3. Render Functions
+    function getDestination(lat, lon, distanceMeters, bearingDegrees) {
+        const R = 6378137; const brng = bearingDegrees * Math.PI / 180; const lat1 = lat * Math.PI / 180; const lon1 = lon * Math.PI / 180;
+        const lat2 = Math.asin(Math.sin(lat1) * Math.cos(distanceMeters / R) + Math.cos(lat1) * Math.sin(distanceMeters / R) * Math.cos(brng));
+        const lon2 = lon1 + Math.atan2(Math.sin(brng) * Math.sin(distanceMeters / R) * Math.cos(lat1), Math.cos(distanceMeters / R) - Math.sin(lat1) * Math.sin(lat2));
+        return [lat2 * 180 / Math.PI, lon2 * 180 / Math.PI];
+    }
 
-    // ฟังก์ชันวาด Marker โรงงาน
-    function renderMarkers() {
-        markerGroup.clearLayers();
+    async function drawWindPlume(lat, lon) {
+        windLayer.clearLayers();
+        if(!document.getElementById('chkWind').checked) return;
+
+        let windDir = 0; let windSpeed = 0; let isRealTime = false; let obsTimeStr = "";
+        try {
+            const apiUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&timezone=Asia/Bangkok`;
+            const response = await fetch(apiUrl);
+            const data = await response.json();
+            if (data.current_weather) {
+                windDir = data.current_weather.winddirection;
+                windSpeed = data.current_weather.windspeed;
+                isRealTime = true;
+                const apiTime = new Date(data.current_weather.time);
+                obsTimeStr = apiTime.toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' น.';
+            }
+        } catch (error) {
+            windDir = Math.floor(Math.random() * 360); windSpeed = Math.floor(Math.random() * 15) + 5;
+        }
+
+        const blowTo = (windDir + 180) % 360;
+        const pointCenter = [lat, lon];
+        const pointLeft = getDestination(lat, lon, 5000, blowTo - 20);
+        const pointRight = getDestination(lat, lon, 5000, blowTo + 20);
+        
+        const plume = L.polygon([pointCenter, pointLeft, pointRight], { color: '#b0bec5', weight: 1, fillColor: '#607d8b', fillOpacity: 0.45, pane: 'radiusPane' }).addTo(windLayer);
+
+        const dirs = ['เหนือ','ตะวันออกเฉียงเหนือ','ตะวันออก','ตะวันออกเฉียงใต้','ใต้','ตะวันตกเฉียงใต้','ตะวันตก','ตะวันตกเฉียงเหนือ'];
+        const dirName = dirs[Math.round(windDir / 45) % 8];
+        const statusText = isRealTime 
+            ? `<span style="color:#2e7d32; font-size:10px; display:block; margin-top:4px;"><i class="fa-solid fa-circle-check"></i> ข้อมูลลม Real-time อัปเดต: ${obsTimeStr}</span>`
+            : `<span style="color:#d32f2f; font-size:10px; display:block; margin-top:4px;"><i class="fa-solid fa-triangle-exclamation"></i> ข้อมูลลมจำลอง</span>`;
+        
+        plume.bindTooltip(`<div style="font-family:'Sarabun';"><b><i class="fa-solid fa-wind"></i> พื้นที่เฝ้าระวังท้ายลม</b><br>พัดจากทิศ: <b>${dirName}</b> (${windDir}°)<br>ความเร็วลม: <b>${windSpeed} กม./ชม.</b>${statusText}</div>`, {sticky: true});
+    }
+
+    function renderFactories() {
+        factoryLayer.clearLayers();
         const selector = document.getElementById('factorySelector');
-        selector.innerHTML = '<option value="">-- ค้นหาโรงงาน --</option>';
+        const selectedVal = selector.value;
+        selector.innerHTML = '<option value="">-- ค้นหาสถานประกอบการ --</option>';
+
+        const checkboxes = document.querySelectorAll('.prov-chk');
+        const selectedProvs = Array.from(checkboxes).filter(c => c.checked).map(c => c.value);
+        
+        const showPower = document.getElementById('chkPower').checked;
+        const showSugar = document.getElementById('chkSugar').checked;
+        const showLead = document.getElementById('chkLead').checked;
+        const showSilicosis = document.getElementById('chkSilicosis').checked;
+        const showSiliAsbes = document.getElementById('chkSiliAsbes').checked;
+
+        let countPower = 0; let countSugar = 0; 
+        let countLead = 0; let countSilicosis = 0; let countSiliAsbes = 0;
 
         factories.forEach((f, i) => {
-            if (state.selectedTypes.has(f.type) && state.selectedProvinces.has(f.province)) {
-                const iconHtml = f.type === 'ไฟฟ้า' 
-                    ? '<i class="fa-solid fa-bolt icon-power"></i>' 
-                    : '<i class="fa-solid fa-industry icon-sugar"></i>';
-                
-                const customIcon = L.divIcon({
-                    html: `<div class="custom-icon" style="width:34px; height:34px;">${iconHtml}</div>`,
-                    className: '',
-                    iconSize: [34, 34],
-                    iconAnchor: [17, 17]
-                });
+            if (!selectedProvs.includes(f.province)) return;
+            
+            // แยกประเภทให้เหลือ 3 กลุ่มโรคเสี่ยง
+            let isLead = false, isSilicosis = false, isSiliAsbes = false;
+            
+            if (f.type === 'เสี่ยงโรค') {
+                const dg = (f.diseaseGroup || "").toLowerCase();
+                const hasLead = dg.includes('lead') || dg.includes('ตะกั่ว');
+                const hasSili = dg.includes('sili') || dg.includes('ซิลิโค');
+                const hasAsbes = dg.includes('asbes') || dg.includes('แอสเบส') || dg.includes('ใยหิน');
 
-                const marker = L.marker([f.lat, f.lon], { icon: customIcon });
-                marker.bindPopup(`
-                    <div style="font-family:'Sarabun'; min-width: 200px;">
-                        <b style="color:#d32f2f; font-size:15px;">${f.name}</b><br>
-                        <div style="margin-top:5px; font-size:13px; color:#555;">
-                            <i class="fa-solid fa-tag"></i> ประเภท: ${f.type}<br>
-                            <i class="fa-solid fa-map-pin"></i> อ.${f.district} จ.${f.province}
-                        </div>
-                    </div>
-                `);
-                marker.addTo(markerGroup);
-                markers[i] = marker;
-                const opt = document.createElement('option');
-                opt.value = i;
-                opt.text = `${f.province} - ${f.name}`;
-                selector.appendChild(opt);
-            }
-        });
-    }
-
-    // ฟังก์ชันวาดขอบเขต และ Mask
-    function renderBoundaries() {
-        boundaryGroup.clearLayers();
-        maskLayer.clearLayers();
-
-        if (!state.geoDataDistricts || !state.geoDataProvinces) return;
-
-        // --- 1. สร้าง Mask (หน้ากากสีขาว) ---
-        const outerBounds = [[90, -180], [90, 180], [-90, 180], [-90, -180]]; 
-        const holes = [];
-
-        const activeProvincesFeatures = state.geoDataProvinces.features.filter(f => state.selectedProvinces.has(f.properties.pro_th));
-
-        activeProvincesFeatures.forEach(feature => {
-            const geometry = feature.geometry;
-            if (geometry.type === 'Polygon') {
-                const ring = geometry.coordinates[0].map(coord => [coord[1], coord[0]]);
-                holes.push(ring);
-            } else if (geometry.type === 'MultiPolygon') {
-                geometry.coordinates.forEach(poly => {
-                     const ring = poly[0].map(coord => [coord[1], coord[0]]);
-                     holes.push(ring);
-                });
-            }
-        });
-
-        if (holes.length > 0) {
-            L.polygon([outerBounds, ...holes], {
-                color: 'transparent',
-                fillColor: '#ffffff',
-                fillOpacity: 1, 
-                pane: 'maskPane' 
-            }).addTo(maskLayer);
-        }
-
-
-        // --- 2. วาดอำเภอ (Districts) ---
-        const activeDistricts = {
-            type: 'FeatureCollection',
-            features: state.geoDataDistricts.features.filter(f => state.selectedProvinces.has(f.properties.pro_th))
-        };
-
-        L.geoJSON(activeDistricts, {
-            style: (feature) => ({
-                color: '#ffffff',       
-                weight: 1.5,            
-                opacity: 1,
-                fillColor: provinceColors[feature.properties.pro_th] || '#ccc',
-                fillOpacity: 0.8        
-            }),
-            onEachFeature: (feature, layer) => {
-                const amp = feature.properties.amp_th;
-                layer.bindTooltip(`อ.${amp}`, { 
-                    sticky: true, direction: 'top', className: 'boundary-tooltip'
-                });
-                layer.on('mouseover', () => layer.setStyle({ weight: 3, color: '#333', fillOpacity: 0.9 }));
-                layer.on('mouseout', () => layer.setStyle({ weight: 1.5, color: '#ffffff', fillOpacity: 0.8 }));
-            }
-        }).addTo(boundaryGroup);
-
-        // --- 3. วาดเส้นขอบจังหวัด + ชื่อจังหวัด ---
-        const activeProvinces = {
-            type: 'FeatureCollection',
-            features: activeProvincesFeatures
-        };
-
-        L.geoJSON(activeProvinces, {
-            style: (feature) => ({
-                color: '#333',          
-                weight: 3, 
-                opacity: 1,
-                fillColor: 'transparent',
-                fillOpacity: 0
-            }),
-            interactive: false,
-            onEachFeature: (feature, layer) => {
-                // สร้าง Label ชื่อจังหวัด
-                if (layer.getBounds) {
-                    const center = layer.getBounds().getCenter();
-                    const labelHtml = `<span class="province-label-badge">${feature.properties.pro_th}</span>`;
-                    const labelIcon = L.divIcon({
-                        className: 'province-label-container',
-                        html: labelHtml,
-                        iconSize: [200, 40], // ขยาย container ให้กว้างพอ
-                        iconAnchor: [100, 20] // จัดกึ่งกลาง
-                    });
-                    
-                    L.marker(center, { icon: labelIcon, interactive: false, zIndexOffset: 1000 }).addTo(boundaryGroup);
+                if (hasSili && hasAsbes) {
+                    isSiliAsbes = true;
+                } else if (hasAsbes) {
+                    // ปัดกลุ่มที่มีแร่ใยหินเพียวๆ มารวมใน ซิลิโคสิส & แร่ใยหิน
+                    isSiliAsbes = true;
+                } else if (hasSili) {
+                    isSilicosis = true;
+                } else if (hasLead) {
+                    isLead = true;
                 }
             }
-        }).addTo(boundaryGroup);
-    }
 
-    // ฟังก์ชันจัดการ Filter Update
-    window.updateMapFilters = function(category, value, isChecked) {
-        if (category === 'type') {
-            if (isChecked) state.selectedTypes.add(value);
-            else state.selectedTypes.delete(value);
-            renderMarkers(); 
-        } else if (category === 'province') {
-            if (isChecked) state.selectedProvinces.add(value);
-            else state.selectedProvinces.delete(value);
-            renderMarkers();     
-            renderBoundaries();  
-        }
-    };
-
-    // 4. Load Data
-    async function loadData() {
-        const status = document.getElementById('status-msg');
-        const provincesOfInterest = ['ขอนแก่น', 'ร้อยเอ็ด', 'มหาสารคาม', 'กาฬสินธุ์'];
-        
-        try {
-            const provResp = await fetch('https://raw.githubusercontent.com/chingchai/OpenGISData-Thailand/master/provinces.geojson');
-            const provData = await provResp.json();
-            state.geoDataProvinces = {
-                type: 'FeatureCollection',
-                features: provData.features.filter(f => provincesOfInterest.includes(f.properties.pro_th))
-            };
-
-            const distResp = await fetch('https://raw.githubusercontent.com/chingchai/OpenGISData-Thailand/master/districts.geojson');
-            const distData = await distResp.json();
-            state.geoDataDistricts = {
-                type: 'FeatureCollection',
-                features: distData.features.filter(f => provincesOfInterest.includes(f.properties.pro_th))
-            };
-
-            renderBoundaries();
-            renderMarkers();
-
-            // Check URL parameters for Deep Linking
-            const urlParams = new URLSearchParams(window.location.search);
-            const factoryId = urlParams.get('id');
-            if (factoryId !== null && factories[factoryId]) {
-                document.getElementById('factorySelector').value = factoryId;
-                // Use setTimeout to ensure layers are ready
-                setTimeout(() => zoomToFactory(true), 500); 
-            } else {
-                 // Fit Bounds to the 4 provinces automatically with less padding
-                 const bounds = L.geoJSON(state.geoDataProvinces).getBounds();
-                 map.fitBounds(bounds, { padding: [20, 20] });
+            if (f.type === 'ไฟฟ้า' && !showPower) return;
+            if (f.type === 'น้ำตาล' && !showSugar) return;
+            
+            if (f.type === 'เสี่ยงโรค') {
+                if (isLead && !showLead) return;
+                if (isSilicosis && !showSilicosis) return;
+                if (isSiliAsbes && !showSiliAsbes) return;
+                
+                if (!isLead && !isSilicosis && !isSiliAsbes) return;
+            }
+            
+            // นับยอด
+            if (f.type === 'ไฟฟ้า') countPower++;
+            else if (f.type === 'น้ำตาล') countSugar++;
+            else if (f.type === 'เสี่ยงโรค') {
+                if (isLead) countLead++;
+                else if (isSiliAsbes) countSiliAsbes++;
+                else if (isSilicosis) countSilicosis++;
             }
 
-            status.style.backgroundColor = "rgba(76, 175, 80, 0.9)";
-            status.innerHTML = '<i class="fa-solid fa-check"></i> โหลดข้อมูลสำเร็จ';
-            setTimeout(() => status.style.display = 'none', 3000);
+            let iconHtml = '';
+            let popupExtra = '';
 
-        } catch (error) {
-            console.error("Error loading GeoJSON:", error);
-            status.style.backgroundColor = "rgba(211, 47, 47, 0.9)";
-            status.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> ไม่สามารถโหลดแผนที่ได้';
-            setTimeout(() => status.style.display = 'none', 5000);
-        }
+            if (f.type === 'ไฟฟ้า') {
+                iconHtml = '<i class="fa-solid fa-bolt icon-power"></i>';
+                popupExtra = `<i class="fa-solid fa-tag"></i> โรงไฟฟ้าชีวมวล`;
+            } else if (f.type === 'น้ำตาล') {
+                iconHtml = '<i class="fa-solid fa-industry icon-sugar"></i>';
+                popupExtra = `<i class="fa-solid fa-tag"></i> โรงงานน้ำตาล`;
+            } else if (f.type === 'เสี่ยงโรค') {
+                if (isLead) {
+                    iconHtml = '<i class="fa-solid fa-vial icon-lead"></i>';
+                    popupExtra = `<i class="fa-solid fa-vial icon-lead"></i> <b>กลุ่มเสี่ยง:</b> <span style="color:#9c27b0; font-weight:bold;">ตะกั่ว (Lead Poisoning)</span>`;
+                } else if (isSiliAsbes) {
+                    iconHtml = '<i class="fa-solid fa-smog icon-sili-asbes"></i>';
+                    popupExtra = `<i class="fa-solid fa-smog icon-sili-asbes"></i> <b>กลุ่มเสี่ยง:</b> <span style="color:#d84315; font-weight:bold;">ซิลิโคสิสและแร่ใยหิน (Silicosis & Asbestos)</span>`;
+                } else if (isSilicosis) {
+                    iconHtml = '<i class="fa-solid fa-lungs icon-silicosis"></i>';
+                    popupExtra = `<i class="fa-solid fa-lungs icon-silicosis"></i> <b>กลุ่มเสี่ยง:</b> <span style="color:#795548; font-weight:bold;">ซิลิโคสิส (Silicosis)</span>`;
+                }
+                
+                popupExtra += `<br><i class="fa-solid fa-briefcase" style="color:#666; margin-top:5px;"></i> ${f.businessType}<br><i class="fa-solid fa-users" style="color:#666;"></i> จำนวนคนงาน: ${f.workers} คน`;
+            }
+
+            const marker = L.marker([f.lat, f.lon], { 
+                icon: L.divIcon({ html: `<div class="custom-icon" style="width:34px; height:34px;">${iconHtml}</div>`, className: '', iconSize: [34, 34], iconAnchor: [17, 17] }) 
+            });
+
+            const popupContent = `
+                <div style="font-family:'Sarabun'; min-width:240px; padding: 5px 0;">
+                    <b style="color:#333; font-size:15px; display:block; border-bottom:1px solid #eee; padding-bottom:5px; margin-bottom:5px;">${f.name}</b>
+                    <span style="font-size:13px; color:#444; line-height: 1.6; display: block;">
+                        ${popupExtra}<br>
+                        <i class="fa-solid fa-location-dot" style="margin-top:5px; color:#666;"></i> อ.${f.district} จ.${f.province}
+                    </span>
+                    <a href="https://www.google.com/maps/search/?api=1&query=${f.lat},${f.lon}" target="_blank" class="btn-google-maps" style="width: 100%; box-sizing: border-box; text-align: center; margin-top: 10px;"><i class="fa-solid fa-earth-americas"></i> 🌏 ดูพื้นที่บน Google Maps</a>
+                </div>`;
+            marker.bindPopup(popupContent);
+
+            marker.on('click', function() { selector.value = i; zoomToFactory(); });
+            marker.addTo(factoryLayer);
+            
+            const opt = document.createElement('option');
+            opt.value = i; opt.text = `${f.province} - ${f.name}`;
+            selector.appendChild(opt);
+        });
+        
+        if(selectedVal) selector.value = selectedVal;
+
+        // อัปเดตตัวเลขใน Dashboard Bubble
+        document.getElementById('countAll').innerText = countPower + countSugar + countLead + countSilicosis + countSiliAsbes;
+        document.getElementById('countPower').innerText = countPower;
+        document.getElementById('countSugar').innerText = countSugar;
+        document.getElementById('countLead').innerText = countLead;
+        document.getElementById('countSilicosis').innerText = countSilicosis;
+        document.getElementById('countSiliAsbes').innerText = countSiliAsbes;
     }
 
+    function drawContext(lat, lon) {
+        radiusLayer.clearLayers(); riskLayerContext.clearLayers();
+        const center = L.latLng(lat, lon);
+        const rings = [{ r: 500, c: '#b71c1c' }, { r: 1000, c: '#d32f2f' }, { r: 3000, c: '#f57c00' }, { r: 5000, c: '#fbc02d' }];
+        rings.reverse().forEach(ring => { L.circle(center, { radius: ring.r, color: ring.c, weight: 1.5, fillColor: ring.c, fillOpacity: 0.1, dashArray: '5, 5', pane: 'radiusPane' }).addTo(radiusLayer); });
+
+        riskPlaces.forEach(p => {
+            const dist = center.distanceTo([p.lat, p.lon]);
+            if (dist <= 5000) {
+                const iconClass = p.type === 'school' ? 'risk-school' : 'risk-hospital';
+                const iconIcon = p.type === 'school' ? 'fa-school' : 'fa-hospital';
+                L.marker([p.lat, p.lon], { icon: L.divIcon({ html: `<div class="risk-marker ${iconClass}" style="width:24px; height:24px;"><i class="fa-solid ${iconIcon}"></i></div>`, className: '', iconSize: [24, 24] }) }).bindPopup(`<b>${p.name}</b><br>ระยะห่าง: ${(dist/1000).toFixed(2)} กม.<br><a href="https://www.google.com/maps/search/${p.name}" target="_blank" style="color:#1565c0; font-size:11px;">ดูใน Google Maps</a>`).addTo(riskLayerContext);
+            }
+        });
+    }
+
+    function toggleAllRiskPlaces(checked) {
+        riskLayerAll.clearLayers();
+        if(!checked) return;
+        riskPlaces.forEach(p => { L.circleMarker([p.lat, p.lon], { radius: 3, color: 'white', weight: 1, fillColor: p.type === 'school' ? '#3f51b5' : '#00897b', fillOpacity: 0.6 }).bindPopup(p.name).addTo(riskLayerAll); });
+    }
+
+    window.zoomToFactory = function() {
+        const idx = document.getElementById('factorySelector').value;
+        if (idx !== "") {
+            const f = factories[idx]; 
+            map.flyTo([f.lat, f.lon], 13, { duration: 1.5 });
+            
+            radiusLayer.clearLayers(); 
+            riskLayerContext.clearLayers(); 
+            windLayer.clearLayers();
+            document.getElementById('chkRiskAll').checked = false; 
+            riskLayerAll.clearLayers(); 
+
+            if (f.type !== 'เสี่ยงโรค') {
+                drawContext(f.lat, f.lon); 
+                if(document.getElementById('chkWind').checked) drawWindPlume(f.lat, f.lon);
+            }
+        } else {
+            radiusLayer.clearLayers(); riskLayerContext.clearLayers(); windLayer.clearLayers();
+            if(cachedBounds) map.fitBounds(cachedBounds, { padding: [20, 20] });
+        }
+    };
+    
+    window.toggleWind = function() { 
+        const idx = document.getElementById('factorySelector').value; 
+        if (idx !== "" && document.getElementById('chkWind').checked && factories[idx].type !== 'เสี่ยงโรค') {
+            drawWindPlume(factories[idx].lat, factories[idx].lon); 
+        } else {
+            windLayer.clearLayers(); 
+        }
+    };
+    window.updateFilters = function() { renderFactories(); };
+
+    let cachedBounds = null;
+    async function loadData() {
+        try {
+            const pRes = await fetch('https://raw.githubusercontent.com/chingchai/OpenGISData-Thailand/master/provinces.geojson');
+            const pData = await pRes.json();
+            const dRes = await fetch('https://raw.githubusercontent.com/chingchai/OpenGISData-Thailand/master/districts.geojson');
+            const dData = await dRes.json();
+            const targetProvs = ['ขอนแก่น', 'ร้อยเอ็ด', 'มหาสารคาม', 'กาฬสินธุ์'];
+            
+            const provFeatures = pData.features.filter(f => targetProvs.includes(f.properties.pro_th));
+            const distFeatures = dData.features.filter(f => targetProvs.includes(f.properties.pro_th));
+            const provGeoJson = { type: 'FeatureCollection', features: provFeatures };
+            const distGeoJson = { type: 'FeatureCollection', features: distFeatures };
+
+            const outer = [[90, -180], [90, 180], [-90, 180], [-90, -180]];
+            const holes = [];
+            provFeatures.forEach(f => {
+                const geom = f.geometry;
+                if(geom.type === 'Polygon') holes.push(geom.coordinates[0].map(c => [c[1], c[0]]));
+                else if(geom.type === 'MultiPolygon') geom.coordinates.forEach(poly => holes.push(poly[0].map(c => [c[1], c[0]])));
+            });
+
+            if(holes.length > 0) L.polygon([outer, ...holes], { color: 'transparent', fillColor: '#ffffff', fillOpacity: 1, pane: 'maskPane' }).addTo(maskLayer);
+
+            L.geoJSON(distGeoJson, {
+                style: { color: '#ffffff', weight: 2.0, opacity: 1.0, fillOpacity: 0 }, pane: 'districtPane',
+                onEachFeature: (feature, layer) => {
+                    layer.bindTooltip(feature.properties.amp_th, { direction: 'center', className: 'district-tooltip', sticky: true });
+                    layer.on('mouseover', function() { this.setStyle({ weight: 3, color: '#666' }); });
+                    layer.on('mouseout', function() { this.setStyle({ weight: 2.0, color: '#ffffff' }); });
+                }
+            }).addTo(districtLayer);
+
+            // สีพื้นของจังหวัด
+            L.geoJSON(provGeoJson, { 
+                style: (feature) => ({ stroke: false, fillColor: provinceColors[feature.properties.pro_th] || '#fff', fillOpacity: 0.65 }), 
+                interactive: false 
+            }).addTo(boundaryLayer);
+
+            // เส้นขอบจังหวัด (บางลง และเป็นสีเดียวกับพื้นจังหวัด)
+            L.geoJSON(provGeoJson, { 
+                style: (feature) => ({ color: provinceColors[feature.properties.pro_th] || '#ccc', weight: 1.5, opacity: 1, fill: false }), 
+                pane: 'provinceBorderPane', 
+                interactive: false 
+            }).addTo(boundaryLayer);
+
+            L.geoJSON(provGeoJson, {
+                style: { opacity: 0, fillOpacity: 0 }, interactive: false,
+                onEachFeature: (feature, layer) => {
+                    if (layer.getBounds) {
+                        const center = layer.getBounds().getCenter();
+                        L.marker(center, { icon: L.divIcon({ className: 'province-label-container', html: `<span class="province-label-badge">${feature.properties.pro_th}</span>`, iconSize: [100, 30], iconAnchor: [50, 15] }), interactive: false }).addTo(boundaryLayer);
+                    }
+                }
+            }).addTo(boundaryLayer);
+
+            cachedBounds = L.geoJSON(provGeoJson).getBounds(); map.fitBounds(cachedBounds, { padding: [20, 20] });
+            renderFactories();
+            
+            setTimeout(() => { document.getElementById('loading').style.opacity = '0'; setTimeout(() => document.getElementById('loading').remove(), 500); }, 1000);
+        } catch (e) {
+            console.error("Error:", e); document.getElementById('loading').innerHTML = "เกิดข้อผิดพลาดในการโหลดข้อมูลโครงสร้างพื้นฐาน";
+        }
+    }
     loadData();
 
-    // Updated zoomToFactory to handle URL state
-    window.zoomToFactory = function(fromUrl = false) {
-        const idx = document.getElementById('factorySelector').value;
-        if(idx !== "") {
-            const f = factories[idx];
-            if (markers[idx] && map.hasLayer(markers[idx])) {
-                map.flyTo([f.lat, f.lon], 14, { duration: 1.5 });
-                setTimeout(() => markers[idx].openPopup(), 1600);
-                
-                // Update URL params for Deep Linking
-                if (!fromUrl) {
-                    const newUrl = `${window.location.pathname}?id=${idx}`;
-                    // Use pushState to update URL without reloading
-                    window.history.pushState({path: newUrl}, '', newUrl);
-                }
-            } else {
-                alert("โรงงานนี้ถูกซ่อนอยู่ กรุณาเปิด Filter จังหวัด/ประเภท ที่เกี่ยวข้อง");
-            }
-        }
-    };
-
-    const legend = L.control({position: 'bottomright'});
-    legend.onAdd = function() {
-        const div = L.DomUtil.create('div', 'legend-box');
-        div.innerHTML = `
-            <b>พื้นที่เขตสุขภาพ 7</b><br>
-            <span class="color-block" style="background:#ffeb3b"></span> ขอนแก่น
-            <span class="color-block" style="background:#2196f3"></span> กาฬสินธุ์<br>
-            <span class="color-block" style="background:#4caf50"></span> มหาสารคาม
-            <span class="color-block" style="background:#f06292"></span> ร้อยเอ็ด<br>
-            <hr style="margin:5px 0; border:0; border-top:1px solid #ddd;">
-            <div style="margin-top:5px;">
-                <i class="fa-solid fa-bolt" style="color:#2196f3; width:20px; text-align:center;"></i> โรงไฟฟ้า <br>
-                <i class="fa-solid fa-industry" style="color:#ff9800; width:20px; text-align:center;"></i> โรงน้ำตาล
-            </div>
-        `;
-        return div;
-    };
-    legend.addTo(map);
 </script>
 </body>
 </html>
